@@ -9,7 +9,7 @@ function read(relativePath) {
   return fs.readFileSync(path.join(root, relativePath), "utf8");
 }
 
-test("project foundation exposes a Next App Router TypeScript Tailwind app", () => {
+test("project foundation exposes a React TypeScript frontend and FastAPI backend", () => {
   const packageJson = JSON.parse(read("package.json"));
 
   assert.equal(packageJson.scripts.dev, "next dev");
@@ -25,6 +25,13 @@ test("project foundation exposes a Next App Router TypeScript Tailwind app", () 
   assert.ok(fs.existsSync(path.join(root, "app", "globals.css")));
   assert.ok(fs.existsSync(path.join(root, "tailwind.config.ts")));
   assert.ok(fs.existsSync(path.join(root, "tsconfig.json")));
+  assert.ok(fs.existsSync(path.join(root, "backend", "app", "main.py")));
+  assert.ok(fs.existsSync(path.join(root, "backend", "app", "models.py")));
+  assert.ok(fs.existsSync(path.join(root, "backend", "requirements.txt")));
+
+  const requirements = read("backend/requirements.txt");
+  assert.match(requirements, /^fastapi\b/m);
+  assert.match(requirements, /^pydantic\b/m);
 });
 
 test("project foundation ignores generated and local-only files", () => {
@@ -40,37 +47,38 @@ test("project foundation ignores generated and local-only files", () => {
   }
 });
 
-test("database client setup is reusable from a server-side module", () => {
-  const dbModule = read("lib/db.ts");
+test("browser storage client setup is reusable and avoids server database dependencies", () => {
+  const packageJson = JSON.parse(read("package.json"));
+  const storageModule = read("lib/storage.ts");
 
-  assert.match(dbModule, /@prisma\/client/);
-  assert.match(dbModule, /PrismaClient/);
-  assert.match(dbModule, /export\s+(const\s+)?db/);
+  assert.equal(packageJson.dependencies["@prisma/client"], undefined);
+  assert.equal(packageJson.devDependencies.prisma, undefined);
+  assert.equal(packageJson.scripts["prisma:generate"], undefined);
+  assert.match(storageModule, /localStorage/);
+  assert.match(storageModule, /export\s+const\s+storageClient/);
+  assert.match(storageModule, /STORAGE_SCHEMA_VERSION/);
+  assert.doesNotMatch(storageModule, /PrismaClient/);
 });
 
-test("prisma schema defines the initial syllabus study data model", () => {
-  const schema = read("prisma/schema.prisma");
+test("schema definition includes the approved localStorage data model", () => {
+  const schema = read("lib/schema.ts");
+  const backendModels = read("backend/app/models.py");
   const models = [
-    "User",
-    "Syllabus",
-    "CourseSummary",
-    "Topic",
-    "ImportantDate",
-    "Assignment",
-    "Exam",
-    "StudyPlan",
+    "Message",
+    "ChatHistory",
+    "ApiRequest",
+    "ApiResponse",
+    "UserSettings",
   ];
 
-  assert.match(schema, /provider\s+=\s+"postgresql"/);
-
   for (const model of models) {
-    assert.match(schema, new RegExp(`model\\s+${model}\\s+{`));
+    assert.match(schema, new RegExp(`export\\s+(interface|type)\\s+${model}\\b`));
+    assert.match(backendModels, new RegExp(`class\\s+${model}\\(BaseModel\\):`));
   }
 
-  assert.match(schema, /courseSummary\s+CourseSummary\?/);
-  assert.match(schema, /topics\s+Topic\[\]/);
-  assert.match(schema, /importantDates\s+ImportantDate\[\]/);
-  assert.match(schema, /assignments\s+Assignment\[\]/);
-  assert.match(schema, /exams\s+Exam\[\]/);
-  assert.match(schema, /studyPlans\s+StudyPlan\[\]/);
+  assert.match(schema, /messages:\s*Message\[\]/);
+  assert.match(schema, /requests:\s*ApiRequest\[\]/);
+  assert.match(schema, /responses:\s*ApiResponse\[\]/);
+  assert.match(schema, /settings:\s*UserSettings/);
+  assert.doesNotMatch(schema, /Prisma/);
 });
