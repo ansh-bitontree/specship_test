@@ -43,6 +43,10 @@ test("signed-in users have an application shell route", () => {
   assert.match(shell, /getCurrentUser/);
   assert.match(shell, /Syllabus Snap/);
   assert.match(shell, /Upload syllabus/);
+
+  const openingSections = shell.match(/<section\b/g) ?? [];
+  const closingSections = shell.match(/<\/section>/g) ?? [];
+  assert.equal(openingSections.length, closingSections.length);
 });
 
 test("sign-in flow creates the auth cookie before entering the app shell", () => {
